@@ -1,0 +1,107 @@
+{% extends "audits/base.html" %}
+{% block content %}
+<h1>New audit</h1>
+<form method="post" class="panel">
+  {% csrf_token %}
+  {{ form.non_field_errors }}
+  <label for="{{ form.base_url.id_for_label }}">{{ form.base_url.label }}</label>
+  {{ form.base_url }}
+  {% if form.base_url.help_text %}<p class="muted">{{ form.base_url.help_text }}</p>{% endif %}
+  {{ form.base_url.errors }}
+
+  <label for="{{ form.api_key.id_for_label }}">{{ form.api_key.label }}</label>
+  {{ form.api_key }}
+  {{ form.api_key.errors }}
+
+  <div style="display:flex; align-items:end; gap:10px; margin-top:14px;">
+    <div style="flex:1;">
+      <label for="{{ form.model.id_for_label }}">{{ form.model.label }}</label>
+      <input type="text" name="{{ form.model.name }}" value="{{ form.model.value|default_if_none:'' }}" maxlength="128" required id="{{ form.model.id_for_label }}">
+      {{ form.model.errors }}
+    </div>
+    <button type="button" id="get-models-button" style="white-space:nowrap;">Get models</button>
+  </div>
+  <select id="model-select" style="display:none; margin-top:10px;" aria-label="Available models">
+    <option value="">Select a model returned by the endpoint</option>
+  </select>
+  <p id="models-status" class="muted" aria-live="polite"></p>
+
+  <label for="{{ form.request_model.id_for_label }}">{{ form.request_model.label }}</label>
+  {{ form.request_model }}
+  {% if form.request_model.help_text %}<p class="muted">{{ form.request_model.help_text }}</p>{% endif %}
+  {{ form.request_model.errors }}
+
+  <label for="{{ form.audit_mode.id_for_label }}">{{ form.audit_mode.label }}</label>
+  {{ form.audit_mode }}
+  {{ form.audit_mode.errors }}
+
+  <p class="warn">Your API key is encrypted locally for this job and destroyed after completion or failure.</p>
+  <button type="submit">Estimate cost</button>
+</form>
+<script>
+  const button = document.getElementById("get-models-button");
+  const statusEl = document.getElementById("models-status");
+  const baseUrlEl = document.getElementById("id_base_url");
+  const apiKeyEl = document.getElementById("id_api_key");
+  const modelEl = document.getElementById("id_model");
+  const requestModelEl = document.getElementById("id_request_model");
+  const modelSelectEl = document.getElementById("model-select");
+  const csrfToken = document.querySelector("input[name=csrfmiddlewaretoken]").value;
+
+  modelSelectEl.addEventListener("change", () => {
+    if (modelSelectEl.value) {
+      modelEl.value = modelSelectEl.value;
+      if (!requestModelEl.value) {
+        requestModelEl.value = modelSelectEl.value;
+      }
+      modelEl.focus();
+    }
+  });
+
+  button.addEventListener("click", async () => {
+    const baseUrl = baseUrlEl.value.trim();
+    const apiKey = apiKeyEl.value.trim();
+    if (!baseUrl || !apiKey) {
+      statusEl.textContent = "Enter Base URL and API key first.";
+      return;
+    }
+
+    button.disabled = true;
+    statusEl.textContent = "Loading models...";
+    modelSelectEl.innerHTML = '<option value="">Select a model returned by the endpoint</option>';
+    modelSelectEl.style.display = "none";
+
+    try {
+      const response = await fetch("{% url 'list_models' %}", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRFToken": csrfToken,
+        },
+        body: JSON.stringify({base_url: baseUrl, api_key: apiKey}),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not load models.");
+      }
+      payload.models.forEach((model) => {
+        const option = document.createElement("option");
+        option.textContent = model;
+        option.value = model;
+        modelSelectEl.appendChild(option);
+      });
+      modelSelectEl.style.display = payload.models.length ? "block" : "none";
+      statusEl.textContent = payload.models.length
+        ? `Loaded ${payload.models.length} models. Select one below or keep typing manually.`
+        : "No models were returned. You can still type a model manually.";
+      if (!modelEl.value && payload.models.length) {
+        modelEl.value = payload.models[0];
+      }
+    } catch (error) {
+      statusEl.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+{% endblock %}

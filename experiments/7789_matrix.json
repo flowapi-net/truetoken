@@ -1,0 +1,42 @@
+[
+  {
+    "name": "claude-sonnet-4-6-vs-glm-5-1",
+    "claimed_model": "anthropic/claude-sonnet-4.6",
+    "request_model": "siliconflow/Pro/zai-org/GLM-5.1"
+  },
+  {
+    "name": "claude-sonnet-4-6-vs-qwen-3-6-35b",
+    "claimed_model": "anthropic/claude-sonnet-4.6",
+    "request_model": "siliconflow/Qwen/Qwen3.6-35B-A3B"
+  },
+  {
+    "name": "gpt-5-5-vs-gpt-5-4",
+    "claimed_model": "openai/gpt-5.5",
+    "request_model": "openai/gpt-5.4"
+  },
+  {
+    "name": "gpt-5-4-vs-glm-5-1",
+    "claimed_model": "openai/gpt-5.4",
+    "request_model": "siliconflow/Pro/zai-org/GLM-5.1"
+  },
+  {
+    "name": "qwen-3-6-35b-vs-qwen-3-6-27b",
+    "claimed_model": "qwen/qwen3.6-35b-a3b",
+    "request_model": "siliconflow/Qwen/Qwen3.6-27B"
+  },
+  {
+    "name": "qwen-3-5-122b-vs-qwen-3-5-27b",
+    "claimed_model": "qwen/qwen3.5-122b-a10b",
+    "request_model": "siliconflow/Qwen/Qwen3.5-27B"
+  },
+  {
+    "name": "glm-5-1-vs-kimi-k2-6",
+    "claimed_model": "z-ai/glm-5.1",
+    "request_model": "siliconflow/Pro/moonshotai/Kimi-K2.6"
+  },
+  {
+    "name": "kimi-k2-6-vs-glm-5-1",
+    "claimed_model": "moonshotai/kimi-k2.6",
+    "request_model": "siliconflow/Pro/zai-org/GLM-5.1"
+  }
+]

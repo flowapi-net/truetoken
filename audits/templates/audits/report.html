@@ -1,0 +1,72 @@
+{% extends "audits/base.html" %}
+{% block content %}
+<h1>Audit report</h1>
+<section class="panel grid">
+  <div class="metric"><strong>{{ job.final_score|floatformat:1 }}/100</strong><p>Model Integrity Score</p></div>
+  <div class="metric"><strong>{{ job.risk_level }}</strong><p>Risk level</p></div>
+  <div class="metric"><strong>{{ job.confidence }}</strong><p>Confidence</p></div>
+  <div class="metric"><strong>{{ job.suspected_risk_type|default:"None" }}</strong><p>Risk type signal</p></div>
+</section>
+<section class="panel grid">
+  <div><strong>Claimed model</strong><p>{{ job.claimed_model }}</p></div>
+  <div><strong>Request model</strong><p>{{ job.effective_request_model }}</p></div>
+  <div><strong>Endpoint</strong><p>{{ masked_endpoint }}</p></div>
+  <div><strong>Audit mode</strong><p>{{ job.audit_mode }} · {{ job.runs_per_case }} run(s) per case</p></div>
+  <div><strong>Baseline</strong><p>{{ job.baseline_snapshot }}</p></div>
+</section>
+{% if job.similarity_summary %}
+<section class="panel">
+  <h2>Candidate similarity</h2>
+  <p>Claimed baseline similarity: {{ job.similarity_summary.claimed_similarity|floatformat:1 }}</p>
+  <p>Nearest candidate baseline: {{ job.similarity_summary.nearest_model|default:"insufficient baselines" }}</p>
+  {% if job.similarity_summary.nearest_model %}
+    <p>This endpoint behavior is closer to the nearest candidate baseline than to the claimed baseline by {{ job.similarity_summary.nearest_gap|floatformat:1 }} points.</p>
+  {% endif %}
+</section>
+{% endif %}
+<section class="panel">
+  <h2>Dimension scores</h2>
+  <table>
+    <tr><th>Dimension</th><th>Score</th><th>Role in alpha</th></tr>
+    {% for label, score, note in dimension_rows %}
+      <tr><td>{{ label }}</td><td>{{ score|floatformat:1 }}</td><td>{{ note }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+<section class="panel">
+  <h2>Why this score</h2>
+  <p><strong>{{ why.risk }}</strong></p>
+  <p>{{ why.summary }}</p>
+  <p>{{ why.alternative }}</p>
+  <p>{{ why.recommendation }}</p>
+</section>
+<section class="panel">
+  <h2>Findings</h2>
+  {% for finding in findings %}
+    <p><strong>{{ finding.finding_type }}</strong> · {{ finding.severity }} · {{ finding.description }}</p>
+  {% empty %}
+    <p>No major alpha findings were generated.</p>
+  {% endfor %}
+</section>
+<section class="panel">
+  <h2>Representative cases</h2>
+  <table>
+    <tr><th>Test</th><th>Endpoint score</th><th>Baseline avg</th><th>Baseline output</th><th>Endpoint output</th></tr>
+    {% for row in rows %}
+      <tr>
+        <td>{{ row.result.test_case.name }}</td>
+        <td>{{ row.result.judge_score|default:row.result.assertion_score|default:"-" }}</td>
+        <td>{{ row.baseline_score|default:"-" }}</td>
+        <td><pre>{{ row.baseline_text }}</pre></td>
+        <td><pre>{{ row.result.response_text|default:row.result.error_message }}</pre></td>
+      </tr>
+    {% endfor %}
+  </table>
+</section>
+<section class="panel">
+  <h2>Methodology</h2>
+  <p>This audit ran {{ job.completed_tests }} completed requests across the {{ job.test_set_version }} test set with {{ job.runs_per_case }} run(s) per case and compared results with baseline snapshot {{ job.baseline_snapshot|default:"not available" }} containing {{ baseline_count }} stored baseline results.</p>
+  <p>Scoring uses seven dimensions: capability, behavior, long context, JSON fidelity, repeated-run consistency, latency profile, and API metadata integrity. Judge-assisted scoring was {% if job.judge_enabled and not job.judge_unavailable %}available{% elif job.judge_unavailable %}partially unavailable{% else %}not configured{% endif %}.</p>
+  <p>This report estimates deviation from baseline behavior and does not make a legal determination about the underlying model. Latency signals are auxiliary and can be affected by network and proxy layers.</p>
+</section>
+{% endblock %}

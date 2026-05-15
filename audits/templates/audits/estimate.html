@@ -1,0 +1,33 @@
+{% extends "audits/base.html" %}
+{% block content %}
+<h1>Confirm estimate</h1>
+<div class="panel grid">
+  <div class="metric"><strong>{{ job.total_tests }}</strong><p>requests planned</p></div>
+  <div class="metric"><strong>{{ job.runs_per_case }}</strong><p>runs per test case</p></div>
+  <div class="metric"><strong>{{ job.token_budget }}</strong><p>token budget estimate</p></div>
+  <div class="metric"><strong>${{ job.estimated_cost_usd }}</strong><p>estimated endpoint cost</p></div>
+  <div class="metric"><strong>{{ job.claimed_model }}</strong><p>claimed model</p></div>
+  <div class="metric"><strong>{{ job.effective_request_model }}</strong><p>request model</p></div>
+</div>
+<div class="panel">
+  <p><strong>Baseline:</strong>
+    {% if job.baseline_snapshot %}
+      {{ job.baseline_snapshot }} collected at {{ job.baseline_snapshot.created_at }}
+    {% else %}
+      <span class="warn">No active real baseline matched this model.</span>
+    {% endif %}
+  </p>
+  {% if job.error_message %}<p class="warn">{{ job.error_message }}</p>{% endif %}
+  <p class="muted">Judge cost is not included in the endpoint estimate. If judge credentials are missing or unavailable, open-ended tasks fall back to deterministic checks and confidence may remain Low.</p>
+</div>
+<form method="post" class="panel">
+  {% csrf_token %}
+  {% if cannot_run %}
+    <p class="warn">Collect a real baseline first, then start this audit again.</p>
+    <button type="submit" disabled>Run audit</button>
+  {% else %}
+    <p>I confirm that I have the right to use this API key and understand this audit will consume provider tokens.</p>
+    <button type="submit">Run audit</button>
+  {% endif %}
+</form>
+{% endblock %}
