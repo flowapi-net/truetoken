@@ -14,6 +14,7 @@ uv run python manage.py load_alpha_fixtures
 ## Collect a Real Baseline
 
 Audits require an active real baseline whose `model_id` exactly matches the model entered in the form.
+Formal baselines are stored as per-model JSON files under `baselines/`, not in the application database.
 
 ```bash
 uv run python manage.py collect_baseline \
@@ -25,6 +26,12 @@ uv run python manage.py collect_baseline \
 ```
 
 Use `--runs-per-case 1` for Quick-only local testing. Standard Audit requires at least 5 baseline runs per case.
+
+Export existing database baselines into JSON files:
+
+```bash
+uv run python manage.py export_baselines
+```
 
 ## Run
 

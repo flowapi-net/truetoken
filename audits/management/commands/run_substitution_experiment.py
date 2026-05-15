@@ -80,7 +80,7 @@ class Command(BaseCommand):
         )
         estimate_job(job)
         job.refresh_from_db()
-        if not job.baseline_snapshot:
+        if not job.has_baseline:
             raise CommandError(job.error_message)
         job.status = AuditJob.STATUS_RUNNING
         job.confirmed_at = timezone.now()

@@ -3,6 +3,7 @@ import math
 import statistics
 from collections import defaultdict
 
+from .baseline_store import baseline_average as baseline_average_for_ref, baseline_result_rows, resolve_job_baseline
 from .features import feature_distance
 from .models import AuditFinding, AuditResult, BaselineResult
 from .similarity import compute_similarity_summary, model_family, returned_model_mismatches
@@ -217,16 +218,13 @@ def latency_profile_score(results, job):
 
 
 def behavioral_match_score(results, job):
-    if not job.baseline_snapshot:
+    baseline_ref = resolve_job_baseline(job)
+    if not baseline_ref:
         return 70.0
     distances = []
     for result in results:
-        baselines = BaselineResult.objects.filter(
-            snapshot=job.baseline_snapshot,
-            test_case=result.test_case,
-            params_hash=result.params_hash,
-        )
-        baseline_features = [b.behavior_features for b in baselines if b.behavior_features]
+        baselines = baseline_result_rows(baseline_ref, test_case=result.test_case, params_hash=result.params_hash)
+        baseline_features = [item.get("behavior_features") for item in baselines if item.get("behavior_features")]
         if not baseline_features or not result.behavior_features:
             continue
         avg_baseline = average_feature_dicts(baseline_features)
@@ -343,7 +341,9 @@ def create_findings(job, results, scores, mismatches=None):
         manual.save()
 
 
-def baseline_average(snapshot, test_case):
+def baseline_average(snapshot, test_case, params_hash=None):
+    if isinstance(snapshot, dict):
+        return baseline_average_for_ref(snapshot, test_case, params_hash=params_hash)
     scores = BaselineResult.objects.filter(snapshot=snapshot, test_case=test_case).values_list("score", flat=True)
     scores = [s for s in scores if s is not None]
     return statistics.mean(scores) if scores else None

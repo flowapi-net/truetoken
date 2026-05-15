@@ -68,6 +68,7 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 TRUETOKEN_FERNET_KEY = os.getenv("TRUETOKEN_FERNET_KEY", "")
+BASELINE_DIR = BASE_DIR / "baselines"
 OFFICIAL_BASELINE_API_KEY = os.getenv("OFFICIAL_BASELINE_API_KEY", "")
 OFFICIAL_BASELINE_BASE_URL = os.getenv("OFFICIAL_BASELINE_BASE_URL", "https://api.openai.com/v1")
 OFFICIAL_BASELINE_MODEL = os.getenv("OFFICIAL_BASELINE_MODEL", "gpt-4o-mini")

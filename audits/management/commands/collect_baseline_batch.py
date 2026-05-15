@@ -5,8 +5,8 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
+from audits.baseline_store import matching_baseline
 from audits.fixtures import MVP_TEST_SET_VERSION
-from audits.models import BaselineResult, BaselineSnapshot
 
 
 class Command(BaseCommand):
@@ -95,17 +95,9 @@ class Command(BaseCommand):
         return deduped
 
     def _has_active_baseline(self, model_id, runs_per_case):
-        snapshot = (
-            BaselineSnapshot.objects.filter(
-                model_id=model_id,
-                test_set_version=MVP_TEST_SET_VERSION,
-                runs_per_case__gte=runs_per_case,
-                is_active=True,
-            )
-            .exclude(official_provider="fixture")
-            .order_by("-created_at")
-            .first()
+        ref = matching_baseline(
+            model_id=model_id,
+            required_runs_per_case=runs_per_case,
+            test_set_version=MVP_TEST_SET_VERSION,
         )
-        if not snapshot:
-            return False
-        return BaselineResult.objects.filter(snapshot=snapshot).count() >= 48 * runs_per_case
+        return bool(ref)

@@ -5,11 +5,17 @@ from django.db import transaction
 from django.utils import timezone
 
 from .adapter import OpenAIChatAdapter, ProviderError
+from .baseline_store import (
+    baseline_result_count,
+    matching_baseline as find_matching_baseline,
+    resolve_job_baseline,
+    serialize_baseline_ref,
+)
 from .crypto import decrypt_api_key
 from .features import extract_behavior_features
 from .fixtures import MVP_TEST_SET_VERSION
 from .judge import JudgeUnavailable, judge_is_configured, judge_response, should_judge
-from .models import AuditFinding, AuditJob, AuditResult, BaselineResult, BaselineSnapshot, TestCase
+from .models import AuditFinding, AuditJob, AuditResult, TestCase
 from .params import DEFAULT_CALL_PARAMS, params_hash
 from .scoring import score_assertion, score_job
 
@@ -34,10 +40,14 @@ def estimate_job(job):
     job.estimated_cost_usd = min(Decimal(total_requests) * REQUEST_PRICE_ESTIMATE, job.cost_budget_usd)
     job.test_set_version = MVP_TEST_SET_VERSION
     job.judge_enabled = judge_is_configured()
-    snapshot = matching_baseline(job.claimed_model, required_runs_per_case=runs_per_case)
-    job.baseline_snapshot = snapshot
+    baseline_ref = find_matching_baseline(job.claimed_model, required_runs_per_case=runs_per_case)
+    job.baseline_metadata = serialize_baseline_ref(baseline_ref)
+    if baseline_ref and baseline_ref.get("source") == "database":
+        job.baseline_snapshot_id = baseline_ref["snapshot_id"]
+    else:
+        job.baseline_snapshot = None
     job.status = AuditJob.STATUS_AWAITING_CONFIRMATION
-    if not snapshot:
+    if not baseline_ref:
         job.error_message = (
             f"No active real baseline found for model '{job.claimed_model}' with "
             f"{runs_per_case} run(s) per case. Run collect_baseline first."
@@ -49,17 +59,7 @@ def estimate_job(job):
 
 
 def matching_baseline(model_id, required_runs_per_case=1):
-    return (
-        BaselineSnapshot.objects.filter(
-            is_active=True,
-            model_id=model_id,
-            test_set_version=MVP_TEST_SET_VERSION,
-            runs_per_case__gte=required_runs_per_case,
-        )
-        .exclude(official_provider="fixture")
-        .order_by("-created_at")
-        .first()
-    )
+    return find_matching_baseline(model_id, required_runs_per_case=required_runs_per_case, test_set_version=MVP_TEST_SET_VERSION)
 
 
 def run_next_job():
@@ -72,7 +72,7 @@ def run_next_job():
         )
         if not job:
             return None
-        if not job.baseline_snapshot:
+        if not resolve_job_baseline(job):
             fail_job(job, "No matching active baseline snapshot is available for this model.")
             return job
         job.status = AuditJob.STATUS_RUNNING
@@ -94,7 +94,14 @@ def run_job(job_id):
     tests = list(TestCase.objects.filter(is_active=True).order_by("id"))
     call_params = dict(DEFAULT_CALL_PARAMS)
     phash = params_hash(call_params)
-    baseline_count = BaselineResult.objects.filter(snapshot=job.baseline_snapshot, params_hash=phash).count()
+    baseline_ref = resolve_job_baseline(job)
+    if not baseline_ref:
+        fail_job(job, "No matching active baseline is available for this model.")
+        return
+    if not job.baseline_metadata:
+        job.baseline_metadata = serialize_baseline_ref(baseline_ref)
+        job.save(update_fields=["baseline_metadata"])
+    baseline_count = baseline_result_count(baseline_ref, phash)
     if baseline_count < len(tests) * job.runs_per_case:
         fail_job(job, "Matching baseline is incomplete or was collected with different call parameters.")
         return

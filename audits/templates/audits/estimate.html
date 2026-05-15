@@ -11,8 +11,8 @@
 </div>
 <div class="panel">
   <p><strong>Baseline:</strong>
-    {% if job.baseline_snapshot %}
-      {{ job.baseline_snapshot }} collected at {{ job.baseline_snapshot.created_at }}
+    {% if baseline_info %}
+      {{ baseline_info.label }} collected at {{ baseline_info.created_at }}
     {% else %}
       <span class="warn">No active real baseline matched this model.</span>
     {% endif %}

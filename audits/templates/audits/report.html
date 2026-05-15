@@ -12,7 +12,7 @@
   <div><strong>Request model</strong><p>{{ job.effective_request_model }}</p></div>
   <div><strong>Endpoint</strong><p>{{ masked_endpoint }}</p></div>
   <div><strong>Audit mode</strong><p>{{ job.audit_mode }} · {{ job.runs_per_case }} run(s) per case</p></div>
-  <div><strong>Baseline</strong><p>{{ job.baseline_snapshot }}</p></div>
+  <div><strong>Baseline</strong><p>{{ baseline_info.label|default:"not available" }}</p></div>
 </section>
 {% if job.similarity_summary %}
 <section class="panel">
@@ -65,7 +65,7 @@
 </section>
 <section class="panel">
   <h2>Methodology</h2>
-  <p>This audit ran {{ job.completed_tests }} completed requests across the {{ job.test_set_version }} test set with {{ job.runs_per_case }} run(s) per case and compared results with baseline snapshot {{ job.baseline_snapshot|default:"not available" }} containing {{ baseline_count }} stored baseline results.</p>
+  <p>This audit ran {{ job.completed_tests }} completed requests across the {{ job.test_set_version }} test set with {{ job.runs_per_case }} run(s) per case and compared results with baseline {{ baseline_info.label|default:"not available" }} containing {{ baseline_count }} stored baseline results.</p>
   <p>Scoring uses seven dimensions: capability, behavior, long context, JSON fidelity, repeated-run consistency, latency profile, and API metadata integrity. Judge-assisted scoring was {% if job.judge_enabled and not job.judge_unavailable %}available{% elif job.judge_unavailable %}partially unavailable{% else %}not configured{% endif %}.</p>
   <p>This report estimates deviation from baseline behavior and does not make a legal determination about the underlying model. Latency signals are auxiliary and can be affected by network and proxy layers.</p>
 </section>

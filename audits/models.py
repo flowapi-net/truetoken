@@ -99,6 +99,7 @@ class AuditJob(models.Model):
     risk_level = models.CharField(max_length=32, null=True, blank=True)
     suspected_risk_type = models.CharField(max_length=16, null=True, blank=True)
     baseline_snapshot = models.ForeignKey(BaselineSnapshot, on_delete=models.SET_NULL, null=True)
+    baseline_metadata = models.JSONField(default=dict, blank=True)
     similarity_summary = models.JSONField(default=dict)
     judge_enabled = models.BooleanField(default=False)
     judge_unavailable = models.BooleanField(default=False)
@@ -119,6 +120,10 @@ class AuditJob(models.Model):
     @property
     def effective_request_model(self):
         return self.request_model or self.claimed_model
+
+    @property
+    def has_baseline(self):
+        return bool(self.baseline_metadata) or self.baseline_snapshot_id is not None
 
 
 class TestCase(models.Model):

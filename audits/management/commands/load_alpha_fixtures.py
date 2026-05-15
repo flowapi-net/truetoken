@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from audits.fixtures import MVP_TEST_CASES, MVP_TEST_SET_VERSION
-from audits.models import BaselineSnapshot, TestCase
+from audits.models import TestCase
 
 
 class Command(BaseCommand):
@@ -10,7 +10,6 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         active_names = {case[0] for case in MVP_TEST_CASES}
         TestCase.objects.exclude(name__in=active_names).update(is_active=False)
-        BaselineSnapshot.objects.filter(official_provider="fixture").update(is_active=False)
         for name, category, prompt, assertion_config, judge_config in MVP_TEST_CASES:
             TestCase.objects.update_or_create(
                 name=name,

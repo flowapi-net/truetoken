@@ -7,6 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audits.adapter import AdapterResponse, OpenAIChatAdapter, ProviderError
+from audits.baseline_store import build_baseline_payload, save_baseline_payload
 from audits.crypto import decrypt_api_key, encrypt_api_key
 from audits.features import extract_behavior_features
 from audits.fixtures import MVP_TEST_SET_VERSION
@@ -62,6 +63,40 @@ def create_baseline(model="m", runs_per_case=1, params=None):
                 score=score_assertion("metadata-ok", test_case.assertion_config),
             )
     return snapshot
+
+
+def create_file_baseline(model="file-model", runs_per_case=1, params=None):
+    params = params or DEFAULT_CALL_PARAMS
+    phash = params_hash(params)
+    results = []
+    for test_case in AuditTestCase.objects.filter(is_active=True):
+        for run_index in range(runs_per_case):
+            results.append(
+                {
+                    "test_case_name": test_case.name,
+                    "test_case_id": test_case.id,
+                    "run_index": run_index,
+                    "params_hash": phash,
+                    "response_text": "metadata-ok",
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                    "ttft_ms": 100,
+                    "tokens_per_second": 20,
+                    "behavior_features": extract_behavior_features("metadata-ok"),
+                    "score": score_assertion("metadata-ok", test_case.assertion_config),
+                }
+            )
+    payload = build_baseline_payload(
+        provider="openai",
+        model_id=model,
+        test_set_version=MVP_TEST_SET_VERSION,
+        runs_per_case=runs_per_case,
+        params_hash=phash,
+        results=results,
+    )
+    payload["is_active"] = True
+    payload["created_at"] = "2026-01-01T00:00:00+00:00"
+    save_baseline_payload(payload)
+    return payload
 
 
 @pytest.mark.django_db
@@ -185,6 +220,20 @@ def test_estimate_matches_model_and_sets_standard_counts():
     assert job.baseline_snapshot == snapshot
     assert job.runs_per_case == 5
     assert job.total_tests == 5
+
+
+@pytest.mark.django_db
+def test_estimate_matches_file_baseline_and_records_metadata():
+    create_test_case()
+    create_file_baseline(model="file-model", runs_per_case=5)
+    endpoint = UserEndpoint.objects.create(session_key="s1", base_url="https://api.example.com/v1")
+    job = AuditJob.objects.create(session_key="s1", endpoint=endpoint, claimed_model="file-model", audit_mode="standard")
+    estimate_job(job)
+    job.refresh_from_db()
+    assert job.baseline_snapshot is None
+    assert job.baseline_metadata["source"] == "file"
+    assert job.baseline_metadata["model_id"] == "file-model"
+    assert job.runs_per_case == 5
 
 
 @pytest.mark.django_db
