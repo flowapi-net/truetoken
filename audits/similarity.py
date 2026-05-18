@@ -4,7 +4,7 @@ from collections import defaultdict
 from .baseline_store import baseline_key, baseline_result_rows, candidate_baselines, resolve_job_baseline
 from .fixtures import MVP_TEST_SET_VERSION
 from .features import feature_distance
-from .models import AuditResult
+from .store import list_results_for_job
 
 
 def model_family(model_id):
@@ -37,7 +37,7 @@ def returned_model_mismatches(job, results):
 
 
 def compute_similarity_summary(job):
-    results = list(AuditResult.objects.filter(job=job).select_related("test_case"))
+    results = list_results_for_job(job.id)
     if not results:
         return {}
     candidates = candidate_baselines(required_runs_per_case=job.runs_per_case, test_set_version=MVP_TEST_SET_VERSION)

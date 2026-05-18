@@ -5,8 +5,15 @@ from collections import defaultdict
 
 from .baseline_store import baseline_average as baseline_average_for_ref, baseline_result_rows, resolve_job_baseline
 from .features import feature_distance
-from .models import AuditFinding, AuditResult, BaselineResult
+from .models import AuditResult
 from .similarity import compute_similarity_summary, model_family, returned_model_mismatches
+from .store import (
+    clone_manual_findings,
+    create_finding,
+    list_results_for_job,
+    replace_non_manual_findings,
+    save_job,
+)
 
 
 PROHIBITED_WORDS = ["fake", "fraud", "scam", "proven"]
@@ -95,19 +102,18 @@ def risk_level_from_score(score, confidence):
 
 
 def score_job(job):
-    results = list(AuditResult.objects.filter(job=job).select_related("test_case"))
+    results = list_results_for_job(job.id)
     if not results:
         apply_scores(job, empty_scores())
         job.confidence = "Low"
         job.risk_level = "High Risk (Low Confidence)"
         job.error_message = "No audit results were recorded."
-        job.save()
+        save_job(job)
         return job
 
     for result in results:
         if result.assertion_score is None and not result.error_message:
             result.assertion_score = score_assertion(result.response_text, result.test_case.assertion_config)
-            result.save(update_fields=["assertion_score"])
 
     scores = compute_dimension_scores(job, results)
     mismatches = returned_model_mismatches(job, results)
@@ -125,7 +131,7 @@ def score_job(job):
         family_mismatch = any(item["family_mismatch"] for item in mismatches)
         job.suspected_risk_type = "R1" if family_mismatch and any_primary_dimension_low(scores) else "R7"
     job.similarity_summary = compute_similarity_summary(job)
-    job.save()
+    job = save_job(job)
     create_findings(job, results, scores, mismatches)
     return job
 
@@ -285,13 +291,12 @@ def any_primary_dimension_low(scores):
 
 def create_findings(job, results, scores, mismatches=None):
     mismatches = mismatches or []
-    existing_manual = list(AuditFinding.objects.filter(job=job, finding_type__in=["budget_limit_reached", "judge_unavailable"]))
-    AuditFinding.objects.filter(job=job).exclude(finding_type__in=["budget_limit_reached", "judge_unavailable"]).delete()
+    existing_manual = replace_non_manual_findings(job.id)
     if mismatches:
         returned_models = sorted({item["returned_model"] for item in mismatches})
         family_mismatch = any(item["family_mismatch"] for item in mismatches)
-        AuditFinding.objects.create(
-            job=job,
+        create_finding(
+            job_id=job.id,
             finding_type="returned_model_mismatch",
             severity="critical" if family_mismatch else "warning",
             risk_type_hint="R1" if family_mismatch and any_primary_dimension_low(scores) else "R7",
@@ -316,8 +321,8 @@ def create_findings(job, results, scores, mismatches=None):
     ]
     for finding_type, risk_type, description, score, threshold in finding_specs:
         if score < threshold:
-            AuditFinding.objects.create(
-                job=job,
+            create_finding(
+                job_id=job.id,
                 finding_type=finding_type,
                 severity="warning",
                 risk_type_hint=risk_type,
@@ -327,8 +332,8 @@ def create_findings(job, results, scores, mismatches=None):
             )
     failed = [r for r in results if r.error_message]
     if failed:
-        AuditFinding.objects.create(
-            job=job,
+        create_finding(
+            job_id=job.id,
             finding_type="provider_errors",
             severity="warning",
             risk_type_hint="",
@@ -336,17 +341,13 @@ def create_findings(job, results, scores, mismatches=None):
             evidence={"failed_tests": len(failed)},
             confidence=0.6,
         )
-    for manual in existing_manual:
-        manual.pk = None
-        manual.save()
+    clone_manual_findings(job.id, existing_manual)
 
 
 def baseline_average(snapshot, test_case, params_hash=None):
     if isinstance(snapshot, dict):
         return baseline_average_for_ref(snapshot, test_case, params_hash=params_hash)
-    scores = BaselineResult.objects.filter(snapshot=snapshot, test_case=test_case).values_list("score", flat=True)
-    scores = [s for s in scores if s is not None]
-    return statistics.mean(scores) if scores else None
+    return None
 
 
 def why_this_score(job):

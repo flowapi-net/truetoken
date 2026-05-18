@@ -21,7 +21,6 @@
   <p class="muted">Judge cost is not included in the endpoint estimate. If judge credentials are missing or unavailable, open-ended tasks fall back to deterministic checks and confidence may remain Low.</p>
 </div>
 <form method="post" class="panel">
-  {% csrf_token %}
   {% if cannot_run %}
     <p class="warn">Collect a real baseline first, then start this audit again.</p>
     <button type="submit" disabled>Run audit</button>

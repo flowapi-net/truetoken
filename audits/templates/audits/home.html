@@ -3,11 +3,11 @@
 <section>
   <h1>Audit an OpenAI-compatible endpoint.</h1>
   <p>Internal alpha for estimating model integrity, capability deviation, and API metadata consistency against a baseline.</p>
-  <a class="button" href="{% url 'new_audit' %}">Start Quick Check</a>
+  <a class="button" href="/audits/new/">Start Quick Check</a>
 </section>
 <section class="grid">
   <div class="panel"><strong>Session only</strong><p>No registration. API keys are destroyed when the job finishes.</p></div>
-  <div class="panel"><strong>20 alpha tests</strong><p>Coding, JSON, long-context, and metadata checks.</p></div>
+  <div class="panel"><strong>48 audit tests</strong><p>Coding, reasoning, JSON, long-context, instruction, refusal, probe, and metadata checks.</p></div>
   <div class="panel"><strong>Careful wording</strong><p>Reports describe deviations and risk signals, not legal determinations.</p></div>
 </section>
 {% endblock %}

@@ -5,14 +5,14 @@
 {% endif %}
 <h1>Audit status</h1>
 <div class="panel">
-  <p><strong>Status:</strong> {{ job.get_status_display }}</p>
+  <p><strong>Status:</strong> {{ job.get_status_display() }}</p>
   <p><strong>Progress:</strong> {{ job.completed_tests }} completed, {{ job.failed_tests }} failed, {{ job.total_tests }} planned</p>
-  <div class="progress"><div class="bar" style="width:{% widthratio job.completed_tests job.total_tests 100 %}%"></div></div>
+  <div class="progress"><div class="bar" style="width:{{ progress_pct }}%"></div></div>
   {% if job.error_message %}<p class="warn">{{ job.error_message }}</p>{% endif %}
   {% if job.status == "completed" %}
-    <p><a class="button" href="{% url 'report' job.id %}">Open report</a></p>
+    <p><a class="button" href="/audits/{{ job.id }}/report/">Open report</a></p>
   {% else %}
-    <p class="muted">Run <code>uv run python manage.py run_audit_worker</code> in another terminal to process confirmed jobs.</p>
+    <p class="muted">Run <code>uv run truetoken run-audit-worker</code> in another terminal to process confirmed jobs.</p>
   {% endif %}
 </div>
 {% endblock %}

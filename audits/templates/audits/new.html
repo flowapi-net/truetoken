@@ -1,23 +1,26 @@
 {% extends "audits/base.html" %}
 {% block content %}
+{% set values = form.cleaned_data if form.cleaned_data else form.data %}
 <h1>New audit</h1>
 <form method="post" class="panel">
-  {% csrf_token %}
-  {{ form.non_field_errors }}
-  <label for="{{ form.base_url.id_for_label }}">{{ form.base_url.label }}</label>
-  {{ form.base_url }}
-  {% if form.base_url.help_text %}<p class="muted">{{ form.base_url.help_text }}</p>{% endif %}
-  {{ form.base_url.errors }}
+  {% if form.non_field_errors %}
+    {% for error in form.non_field_errors %}<p class="warn">{{ error }}</p>{% endfor %}
+  {% endif %}
 
-  <label for="{{ form.api_key.id_for_label }}">{{ form.api_key.label }}</label>
-  {{ form.api_key }}
-  {{ form.api_key.errors }}
+  <label for="id_base_url">Base URL</label>
+  <input type="url" name="base_url" id="id_base_url" value="{{ values.get('base_url', 'https://api.openai.com/v1') }}" required>
+  <p class="muted">OpenAI-compatible base URL, for example https://api.example.com/v1</p>
+  {% for error in form.errors.get('base_url', []) %}<p class="warn">{{ error }}</p>{% endfor %}
+
+  <label for="id_api_key">API key</label>
+  <input type="password" name="api_key" id="id_api_key" value="{{ values.get('api_key', '') }}" required autocomplete="off">
+  {% for error in form.errors.get('api_key', []) %}<p class="warn">{{ error }}</p>{% endfor %}
 
   <div style="display:flex; align-items:end; gap:10px; margin-top:14px;">
     <div style="flex:1;">
-      <label for="{{ form.model.id_for_label }}">{{ form.model.label }}</label>
-      <input type="text" name="{{ form.model.name }}" value="{{ form.model.value|default_if_none:'' }}" maxlength="128" required id="{{ form.model.id_for_label }}">
-      {{ form.model.errors }}
+      <label for="id_model">Model</label>
+      <input type="text" name="model" value="{{ values.get('model', '') }}" maxlength="128" required id="id_model">
+      {% for error in form.errors.get('model', []) %}<p class="warn">{{ error }}</p>{% endfor %}
     </div>
     <button type="button" id="get-models-button" style="white-space:nowrap;">Get models</button>
   </div>
@@ -26,14 +29,17 @@
   </select>
   <p id="models-status" class="muted" aria-live="polite"></p>
 
-  <label for="{{ form.request_model.id_for_label }}">{{ form.request_model.label }}</label>
-  {{ form.request_model }}
-  {% if form.request_model.help_text %}<p class="muted">{{ form.request_model.help_text }}</p>{% endif %}
-  {{ form.request_model.errors }}
+  <label for="id_request_model">Request model</label>
+  <input type="text" name="request_model" id="id_request_model" value="{{ values.get('request_model', '') }}" maxlength="128">
+  <p class="muted">Optional. Leave blank to send the claimed model to the endpoint.</p>
+  {% for error in form.errors.get('request_model', []) %}<p class="warn">{{ error }}</p>{% endfor %}
 
-  <label for="{{ form.audit_mode.id_for_label }}">{{ form.audit_mode.label }}</label>
-  {{ form.audit_mode }}
-  {{ form.audit_mode.errors }}
+  <label for="id_audit_mode">Audit mode</label>
+  <select name="audit_mode" id="id_audit_mode">
+    <option value="quick" {% if values.get('audit_mode', 'quick') == 'quick' %}selected{% endif %}>Quick Check</option>
+    <option value="standard" {% if values.get('audit_mode') == 'standard' %}selected{% endif %}>Standard Audit</option>
+  </select>
+  {% for error in form.errors.get('audit_mode', []) %}<p class="warn">{{ error }}</p>{% endfor %}
 
   <p class="warn">Your API key is encrypted locally for this job and destroyed after completion or failure.</p>
   <button type="submit">Estimate cost</button>
@@ -46,7 +52,6 @@
   const modelEl = document.getElementById("id_model");
   const requestModelEl = document.getElementById("id_request_model");
   const modelSelectEl = document.getElementById("model-select");
-  const csrfToken = document.querySelector("input[name=csrfmiddlewaretoken]").value;
 
   modelSelectEl.addEventListener("change", () => {
     if (modelSelectEl.value) {
@@ -72,11 +77,10 @@
     modelSelectEl.style.display = "none";
 
     try {
-      const response = await fetch("{% url 'list_models' %}", {
+      const response = await fetch("/audits/models/", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-CSRFToken": csrfToken,
         },
         body: JSON.stringify({base_url: baseUrl, api_key: apiKey}),
       });
@@ -96,6 +100,9 @@
         : "No models were returned. You can still type a model manually.";
       if (!modelEl.value && payload.models.length) {
         modelEl.value = payload.models[0];
+        if (!requestModelEl.value) {
+          requestModelEl.value = payload.models[0];
+        }
       }
     } catch (error) {
       statusEl.textContent = error.message;

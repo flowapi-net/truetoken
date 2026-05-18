@@ -1,10 +1,9 @@
 import json
 import re
 
-from django.conf import settings
-
 from .adapter import OpenAIChatAdapter, ProviderError
 from .params import DEFAULT_CALL_PARAMS
+from truetoken.settings import settings
 
 
 class JudgeUnavailable(Exception):

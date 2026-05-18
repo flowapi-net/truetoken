@@ -2,7 +2,7 @@ import base64
 import hashlib
 
 from cryptography.fernet import Fernet
-from django.conf import settings
+from truetoken.settings import settings
 
 
 def _key_material():

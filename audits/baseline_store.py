@@ -3,10 +3,13 @@ import statistics
 from pathlib import Path
 from urllib.parse import quote
 
-from django.conf import settings
-
 from .fixtures import MVP_TEST_SET_VERSION
-from .models import BaselineResult, BaselineSnapshot
+from .store import (
+    active_db_baseline_snapshot,
+    count_baseline_results_for_snapshot,
+    list_baseline_results_for_snapshot,
+)
+from truetoken.settings import settings
 
 
 BASELINE_SCHEMA_VERSION = 1
@@ -84,51 +87,24 @@ def db_baseline_ref(snapshot):
         "test_set_version": snapshot.test_set_version,
         "runs_per_case": snapshot.runs_per_case,
         "created_at": snapshot.created_at.isoformat(),
-        "result_count": BaselineResult.objects.filter(snapshot=snapshot).count(),
+        "result_count": count_baseline_results_for_snapshot(snapshot.id),
         "key": f"db:{snapshot.id}",
     }
 
 
 def matching_baseline(model_id, required_runs_per_case=1, test_set_version=MVP_TEST_SET_VERSION):
-    file_ref = load_file_baseline(
+    return load_file_baseline(
         model_id=model_id,
         required_runs_per_case=required_runs_per_case,
         test_set_version=test_set_version,
     )
-    if file_ref:
-        return file_ref
-    snapshot = (
-        BaselineSnapshot.objects.filter(
-            is_active=True,
-            model_id=model_id,
-            test_set_version=test_set_version,
-            runs_per_case__gte=required_runs_per_case,
-        )
-        .exclude(official_provider="fixture")
-        .order_by("-created_at")
-        .first()
-    )
-    return db_baseline_ref(snapshot) if snapshot else None
 
 
 def candidate_baselines(required_runs_per_case=1, test_set_version=MVP_TEST_SET_VERSION):
-    file_refs = list_file_baselines(
+    return list_file_baselines(
         required_runs_per_case=required_runs_per_case,
         test_set_version=test_set_version,
     )
-    seen_models = {ref["model_id"] for ref in file_refs}
-    db_refs = [
-        db_baseline_ref(snapshot)
-        for snapshot in BaselineSnapshot.objects.filter(
-            is_active=True,
-            test_set_version=test_set_version,
-            runs_per_case__gte=required_runs_per_case,
-        )
-        .exclude(official_provider="fixture")
-        .order_by("model_id")
-        if snapshot.model_id not in seen_models
-    ]
-    return file_refs + db_refs
 
 
 def serialize_baseline_ref(ref):
@@ -162,8 +138,8 @@ def resolve_job_baseline(job):
         if ref:
             return ref
     elif metadata.get("source") == "database" and metadata.get("snapshot_id"):
-        snapshot = BaselineSnapshot.objects.filter(id=metadata["snapshot_id"]).first()
-        if snapshot:
+        snapshot = active_db_baseline_snapshot(model_id=metadata.get("model_id"), runs_per_case=1, test_set_version=metadata.get("test_set_version"))
+        if snapshot and snapshot.id == metadata["snapshot_id"]:
             return db_baseline_ref(snapshot)
     if job.baseline_snapshot_id:
         return db_baseline_ref(job.baseline_snapshot)
@@ -190,24 +166,25 @@ def baseline_result_rows(ref, test_case=None, params_hash=None):
         if params_hash is not None:
             rows = [row for row in rows if row.get("params_hash") == params_hash]
         return rows
-    queryset = BaselineResult.objects.filter(snapshot_id=ref["snapshot_id"])
-    if test_case is not None:
-        queryset = queryset.filter(test_case=test_case)
-    if params_hash is not None:
-        queryset = queryset.filter(params_hash=params_hash)
-    return list(
-        queryset.values(
-            "run_index",
-            "params_hash",
-            "response_text",
-            "raw_response",
-            "usage",
-            "ttft_ms",
-            "tokens_per_second",
-            "behavior_features",
-            "score",
-        )
+    results = list_baseline_results_for_snapshot(
+        ref["snapshot_id"],
+        test_case_id=test_case.id if test_case is not None else None,
+        params_hash=params_hash,
     )
+    return [
+        {
+            "run_index": item.run_index,
+            "params_hash": item.params_hash,
+            "response_text": item.response_text,
+            "raw_response": item.raw_response,
+            "usage": item.usage,
+            "ttft_ms": item.ttft_ms,
+            "tokens_per_second": item.tokens_per_second,
+            "behavior_features": item.behavior_features,
+            "score": item.score,
+        }
+        for item in results
+    ]
 
 
 def baseline_result_count(ref, params_hash=None):
@@ -218,10 +195,7 @@ def baseline_result_count(ref, params_hash=None):
         if params_hash is not None:
             rows = [row for row in rows if row.get("params_hash") == params_hash]
         return len(rows)
-    queryset = BaselineResult.objects.filter(snapshot_id=ref["snapshot_id"])
-    if params_hash is not None:
-        queryset = queryset.filter(params_hash=params_hash)
-    return queryset.count()
+    return count_baseline_results_for_snapshot(ref["snapshot_id"], params_hash=params_hash)
 
 
 def baseline_average(ref, test_case, params_hash=None):
@@ -267,7 +241,10 @@ def save_baseline_payload(payload):
 
 def export_snapshot_to_file(snapshot):
     results = []
-    for result in BaselineResult.objects.filter(snapshot=snapshot).select_related("test_case").order_by("test_case_id", "run_index"):
+    for result in sorted(
+        list_baseline_results_for_snapshot(snapshot.id),
+        key=lambda item: (item.test_case_id, item.run_index),
+    ):
         results.append(
             {
                 "test_case_name": result.test_case.name,
