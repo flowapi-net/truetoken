@@ -40,7 +40,10 @@ class AuditStartForm:
         else:
             self.cleaned_data["model"] = model[:128]
 
-        self.cleaned_data["request_model"] = request_model[:128]
+        if not request_model:
+            self.errors["request_model"] = ["This field is required."]
+        else:
+            self.cleaned_data["request_model"] = request_model[:128]
 
         if audit_mode not in {"quick", "standard"}:
             self.errors["audit_mode"] = ["Select a valid choice."]

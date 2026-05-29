@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 from audits.adapter import OpenAIChatAdapter, ProviderError
+from audits.baseline_store import list_file_baselines
 from audits.db import init_db
 from audits.forms import AuditStartForm
 from audits.models import AuditJob, now_utc
@@ -17,6 +18,21 @@ from truetoken.settings import settings
 
 
 TEMPLATE_DIR = Path(settings.BASE_DIR) / "audits" / "templates"
+
+
+def supported_models_context():
+    quick_models = [ref.get("model_id") for ref in list_file_baselines(required_runs_per_case=1) if ref.get("model_id")]
+    standard_models = [ref.get("model_id") for ref in list_file_baselines(required_runs_per_case=5) if ref.get("model_id")]
+    standard_set = set(standard_models)
+    quick_only_models = [model for model in quick_models if model not in standard_set]
+    return {
+        "supported_models": {
+            "total": len(quick_models),
+            "all": quick_models,
+            "standard": standard_models,
+            "quick_only": quick_only_models,
+        }
+    }
 
 
 def create_app():
@@ -42,7 +58,9 @@ def create_app():
 
     @app.get("/audits/new/", response_class=HTMLResponse)
     async def new_audit_form(request: Request):
-        return templates.TemplateResponse(request, "audits/new.html", {"form": AuditStartForm()})
+        context = {"form": AuditStartForm()}
+        context.update(supported_models_context())
+        return templates.TemplateResponse(request, "audits/new.html", context)
 
     @app.post("/audits/new/")
     async def new_audit(
@@ -50,7 +68,7 @@ def create_app():
         base_url: str = Form(...),
         api_key: str = Form(...),
         model: str = Form(...),
-        request_model: str = Form(""),
+        request_model: str = Form(...),
         audit_mode: str = Form(...),
     ):
         payload = {
@@ -63,7 +81,9 @@ def create_app():
         job, form = create_audit_job(session_key(request), payload)
         if job:
             return RedirectResponse(url=f"/audits/{job.id}/estimate/", status_code=303)
-        return templates.TemplateResponse(request, "audits/new.html", {"form": form}, status_code=400)
+        context = {"form": form}
+        context.update(supported_models_context())
+        return templates.TemplateResponse(request, "audits/new.html", context, status_code=400)
 
     @app.post("/audits/models/")
     async def list_models(request: Request):

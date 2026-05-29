@@ -48,10 +48,10 @@ uv run truetoken run-audit-worker
 
 Open `http://127.0.0.1:8002/`.
 
-The audit form has two model fields:
+The audit form requires both model fields:
 
-- `Model`: the claimed model used to select the baseline.
-- `Request model`: optional model actually sent to the endpoint. Leave blank to use the claimed model.
+- `Detection target model (claimed by provider)`: used to select baseline and score expected behavior.
+- `Model sent in API request`: the exact model id sent to the endpoint for this run.
 
 ## Substitution Experiments
 

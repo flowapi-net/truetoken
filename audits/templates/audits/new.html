@@ -18,8 +18,14 @@
 
   <div style="display:flex; align-items:end; gap:10px; margin-top:14px;">
     <div style="flex:1;">
-      <label for="id_model">Model</label>
-      <input type="text" name="model" value="{{ values.get('model', '') }}" maxlength="128" required id="id_model">
+      <label for="id_model">Detection target model (claimed by provider)</label>
+      <input list="target-model-options" type="text" name="model" value="{{ values.get('model', '') }}" maxlength="128" required id="id_model">
+      <datalist id="target-model-options">
+        {% for model in supported_models.all %}
+          <option value="{{ model }}"></option>
+        {% endfor %}
+      </datalist>
+      <p class="muted">This is the model identity you want to verify against local groundtruth baseline.</p>
       {% for error in form.errors.get('model', []) %}<p class="warn">{{ error }}</p>{% endfor %}
     </div>
     <button type="button" id="get-models-button" style="white-space:nowrap;">Get models</button>
@@ -29,9 +35,9 @@
   </select>
   <p id="models-status" class="muted" aria-live="polite"></p>
 
-  <label for="id_request_model">Request model</label>
-  <input type="text" name="request_model" id="id_request_model" value="{{ values.get('request_model', '') }}" maxlength="128">
-  <p class="muted">Optional. Leave blank to send the claimed model to the endpoint.</p>
+  <label for="id_request_model">Model sent in API request</label>
+  <input type="text" name="request_model" id="id_request_model" value="{{ values.get('request_model', '') }}" maxlength="128" required>
+  <p class="muted">Required. This is the actual model id sent to the provider endpoint.</p>
   {% for error in form.errors.get('request_model', []) %}<p class="warn">{{ error }}</p>{% endfor %}
 
   <label for="id_audit_mode">Audit mode</label>
@@ -44,6 +50,29 @@
   <p class="warn">Your API key is encrypted locally for this job and destroyed after completion or failure.</p>
   <button type="submit">Estimate cost</button>
 </form>
+
+{% if supported_models %}
+<section class="panel">
+  <h2>Supported detection target models</h2>
+  <p class="muted">{{ supported_models.total }} active groundtruth baselines found locally.</p>
+  {% if supported_models.standard %}
+    <p><strong>Standard-ready (runs per case >= 5)</strong></p>
+    <p class="muted" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+      {% for model in supported_models.standard %}
+        <code>{{ model }}</code>
+      {% endfor %}
+    </p>
+  {% endif %}
+  {% if supported_models.quick_only %}
+    <p style="margin-top:14px;"><strong>Quick-only (runs per case = 1)</strong></p>
+    <p class="muted" style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;">
+      {% for model in supported_models.quick_only %}
+        <code>{{ model }}</code>
+      {% endfor %}
+    </p>
+  {% endif %}
+</section>
+{% endif %}
 <script>
   const button = document.getElementById("get-models-button");
   const statusEl = document.getElementById("models-status");
@@ -55,11 +84,8 @@
 
   modelSelectEl.addEventListener("change", () => {
     if (modelSelectEl.value) {
-      modelEl.value = modelSelectEl.value;
-      if (!requestModelEl.value) {
-        requestModelEl.value = modelSelectEl.value;
-      }
-      modelEl.focus();
+      requestModelEl.value = modelSelectEl.value;
+      requestModelEl.focus();
     }
   });
 
@@ -96,13 +122,10 @@
       });
       modelSelectEl.style.display = payload.models.length ? "block" : "none";
       statusEl.textContent = payload.models.length
-        ? `Loaded ${payload.models.length} models. Select one below or keep typing manually.`
+        ? `Loaded ${payload.models.length} endpoint models. Selecting one fills "Model sent in API request".`
         : "No models were returned. You can still type a model manually.";
-      if (!modelEl.value && payload.models.length) {
-        modelEl.value = payload.models[0];
-        if (!requestModelEl.value) {
-          requestModelEl.value = payload.models[0];
-        }
+      if (payload.models.length) {
+        requestModelEl.value = payload.models[0];
       }
     } catch (error) {
       statusEl.textContent = error.message;
